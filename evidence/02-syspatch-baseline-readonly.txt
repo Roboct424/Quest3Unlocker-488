@@ -1,0 +1,13 @@
+[+] Root already available (su).
+[*] slot=b root='cleanroot'
+[*] system device=/dev/block/dm-3
+[*] live system sha256=3d75522aa41ad67033ea8c72338eb50a9eeb93cd69f96f6604977be27b8b8d6b
+[*] syspatch stock=3d75522aa41ad67033ea8c72338eb50a9eeb93cd69f96f6604977be27b8b8d6b final=44f47cf705cbd6e2ecb458028a1d9efe7a51f2956113d0504f8e1a4962d42f98
+    full sha matches stock: True; matches final: False
+    block 76631 in-block diff offsets? hash=b47da2cf660437bd state=before
+    block 76772 in-block diff offsets? hash=7f2587ba9f4b87f5 state=before
+    block 76954 in-block diff offsets? hash=3a567b4eff91a5fd state=before
+    block 85006 in-block diff offsets? hash=1a0188e7a4be4286 state=before
+[*] vbmeta_b AVB flags=0
+[*] vbmeta_system_b AVB flags=0
+[+] READ-ONLY SYSPATCH PREFLIGHT PASSED; nothing was written

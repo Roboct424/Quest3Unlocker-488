@@ -6,7 +6,7 @@ from unicorn import *
 from unicorn.arm64_const import *
 from _q3paths import TW
 
-ELF_PATH = os.path.join(TW, 'bootchain_5314', 'keymaster_b.img')
+ELF_PATH = os.path.join(TW, 'bootchain_488', 'keymaster_b.img')
 BASE = 0x100000000
 IMG_SPAN = 0x800000
 STACK_BASE = 0x58000000

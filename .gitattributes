@@ -1,17 +1,7 @@
 * text=auto eol=lf
-
-*.bat text eol=crlf
-*.cmd text eol=crlf
-
-*.exe binary
-*.dll binary
-*.so binary
-*.ko binary
-*.apk binary
 *.img binary
 *.zlib binary
 *.bin binary
-*.ico binary
-*.pyd binary
-src/assets/device/* binary
-src/assets/tiramisu/* binary
+*.apk binary
+*.exe binary
+*.dll binary

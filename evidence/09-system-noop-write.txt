@@ -1,0 +1,9 @@
+[+] Root already available (su).
+[*] slot=b system device=/dev/block/dm-3 root='cleanroot'
+[*] battery: status: 5 |   level: 100
+[*] pre full sha=3d75522aa41ad67033ea8c72338eb50a9eeb93cd69f96f6604977be27b8b8d6b; blocks match before: True
+[+] snapshotted the four original blocks on-device
+[*] identical-block write rc=0: 1+0 records in | 1+0 records out | 4096 bytes (4.0 K) copied, 0.001 s, 3.9 M/s | 1+0 records in | 1+0 records out | 4096 bytes (4.0 K) copied, 0.001 s, 3.9 M/s | 1+0 records in | 1+0 records out | 4096 bytes (4.0 K) copied, 0.001 s, 3.9 M/s | 1+0 records in | 1+0 records out | 4096 bytes (4.0 K) copied, 0.001 s, 3.9 M/s
+[*] post full sha=3d75522aa41ad67033ea8c72338eb50a9eeb93cd69f96f6604977be27b8b8d6b (same=True); blocks match before: True
+[*] restored read-only: setro_rc=0 | 1
+[+] SYSTEM NO-OP WRITE TEST PASSED: dd write path works; content hash unchanged; ro restored

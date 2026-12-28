@@ -1,6 +1,6 @@
 """Device operations for Quest3Unlocker.
 
-Covers adb/fastboot plumbing, Tiramisu temporary root, RPMB dump parsing,
+Covers adb/fastboot plumbing, cleanroot/su detection, RPMB dump parsing,
 the on-device 4-block /system patch, boot/vbmeta flashing and final checks.
 """
 import base64
@@ -19,7 +19,7 @@ import zlib
 import rop_unlock
 
 PORT = 39527
-ACCEPTED_BUILDS = ('53145330037100520', '53145330044500520')
+ACCEPTED_BUILDS = ('52433670048800520',)
 MODEL_NAME = 'Quest 3'
 
 
@@ -34,6 +34,10 @@ def resource_root():
 
 
 def app_data_dir():
+    override = os.environ.get('Q3_APP_DATA')
+    if override:
+        os.makedirs(override, exist_ok=True)
+        return override
     base = os.environ.get('LOCALAPPDATA') or os.path.expanduser('~')
     d = os.path.join(base, 'Quest3Unlocker')
     os.makedirs(d, exist_ok=True)
@@ -57,7 +61,15 @@ def run_process(cmd, timeout=30.0, stdin_bytes=None):
     Using real files instead of pipes prevents Windows pipe-EOF hangs when a
     grandchild process (e.g. the adb server) inherits the handles.
     """
-    tmpdir = tempfile.mkdtemp(prefix='q3proc_')
+    # Optional fixed work dir.  On Windows/pwsh test runs an ACL-restricted
+    # mkdtemp directory can reject creation of its child files; a pre-created
+    # workspace directory avoids that.
+    fixed_tmp = os.environ.get('Q3_PROC_TMP')
+    if fixed_tmp:
+        os.makedirs(fixed_tmp, exist_ok=True)
+        tmpdir = fixed_tmp
+    else:
+        tmpdir = tempfile.mkdtemp(prefix='q3proc_')
     p_in = os.path.join(tmpdir, 'in.bin')
     p_out = os.path.join(tmpdir, 'out.txt')
     p_err = os.path.join(tmpdir, 'err.txt')
@@ -93,7 +105,8 @@ def run_process(cmd, timeout=30.0, stdin_bytes=None):
             in_f.close()
         except Exception:
             pass
-        shutil.rmtree(tmpdir, ignore_errors=True)
+        if not fixed_tmp:
+            shutil.rmtree(tmpdir, ignore_errors=True)
 
 
 class QuestDevice:
@@ -106,6 +119,7 @@ class QuestDevice:
         self.serial = None
         self.root_mode = None      # 'shell' | 'su'
         self.su_path = 'su'
+        self.fastboot_mode = None  # 'bootloader' | 'fastbootd'
         self.work_dir = os.path.join(app_data_dir(), 'work')
         os.makedirs(self.work_dir, exist_ok=True)
 
@@ -205,10 +219,12 @@ class QuestDevice:
         if 'uid=0' in out:
             self.root_mode = 'shell'
             return True
-        for cand in ('/system/bin/su', 'su'):
+        for cand in ('/system/bin/su', 'su', '/data/local/tmp/su'):
             rc, out, err = self._run_adb(['shell', '%s -c id 2>&1' % cand], timeout=8)
             if 'uid=0' in out:
-                self.root_mode = 'su'
+                # cleanroot's su client has no interactive/stdin mode: it needs
+                # ``-c CMD``.  Keep it separate from a normal su.
+                self.root_mode = 'cleanroot' if cand == '/data/local/tmp/su' else 'su'
                 self.su_path = cand
                 return True
         return False
@@ -220,7 +236,30 @@ class QuestDevice:
         payload = (script.rstrip('\n') + '\necho __Q3_EXIT__=$?\nexit\n').encode('utf-8')
         if self.root_mode == 'shell':
             return self._run_adb(['shell'], timeout=timeout, stdin_bytes=payload)
-        return self._run_adb(['shell', self.su_path], timeout=timeout, stdin_bytes=payload)
+        if self.root_mode == 'su':
+            return self._run_adb(['shell', self.su_path], timeout=timeout, stdin_bytes=payload)
+
+        # cleanroot 488: /data/local/tmp/su accepts only ``-c CMD`` and has a
+        # bounded rootd timeout (max 300s).  Stage the script as a file so the
+        # same multi-line scripts used by the 5314 tool still work.
+        local = os.path.join(self.work_dir, 'q3_root_%s.sh' % os.urandom(5).hex())
+        remote = '/data/local/tmp/q3_root_%s.sh' % os.urandom(5).hex()
+        with open(local, 'wb') as f:
+            f.write(payload)
+        try:
+            self.push(local, remote, timeout=30)
+            seconds = max(5, min(300, int(timeout)))
+            cmd = "%s --timeout %d -c 'sh %s'" % (self.su_path, seconds, remote)
+            return self._run_adb(['shell', cmd], timeout=timeout + 15)
+        finally:
+            try:
+                self.shell_text('rm -f %s' % remote, timeout=10)
+            except Exception:
+                pass
+            try:
+                os.remove(local)
+            except OSError:
+                pass
 
     def root_capture(self, cmd, timeout=90):
         """Run a snippet as root; return (exit_code, stdout_text).
@@ -261,46 +300,22 @@ class QuestDevice:
             self.push(os.path.join(dev_dir, name), remote, timeout=90)
         self.shell_text('chmod 755 /data/local/tmp/rb_bl /data/local/tmp/rpmb_dump /data/local/tmp/cc_passthrough', timeout=15)
 
-    def push_tiramisu_bundle(self):
-        tira = os.path.join(self.res, 'assets', 'tiramisu')
-        self.shell_text('mkdir -p /data/local/tmp/.tiramisu', timeout=15)
-        for local, remote in (
-            (os.path.join(tira, 'libtiramisu.so'), '/data/local/tmp/tiramisu_exp'),
-            (os.path.join(tira, 'tiramisu-root'), '/data/local/tmp/.tiramisu/tiramisu-root'),
-            (os.path.join(tira, 'ksud'), '/data/local/tmp/.tiramisu/ksud'),
-            (os.path.join(tira, 'kernelsu-quest.ko'), '/data/local/tmp/.tiramisu/kernelsu-quest.ko'),
-            (os.path.join(tira, 'SukiSU_Nova.apk'), '/data/local/tmp/.tiramisu/SukiSU_Nova.apk'),
-        ):
-            self.push(local, remote, timeout=180)
-        self.shell_text('chmod 755 /data/local/tmp/tiramisu_exp /data/local/tmp/.tiramisu/*', timeout=15)
-        self.push_device_tools()
-
     def ensure_root(self, timeout=150):
         if self.detect_root():
             self.log('[+] Root already available (%s).'
                      % ('persistent root adb shell' if self.root_mode == 'shell' else 'su'))
+            if self.root_mode == 'cleanroot':
+                # On 488 the directory may be 0771 after a boot; adb's shell
+                # user owns it, while rootd cannot create q3_out/q3_rc files
+                # there.  Put it back to 0777 so root_capture can stage output.
+                self.shell_text('chmod 777 /data/local/tmp', timeout=10)
             self.push_device_tools()
             return
-        self.log('[*] No root yet - deploying Tiramisu temporary root (takes ~30-90s)...')
-        self.push_tiramisu_bundle()
-        self.shell_text('setsid /data/local/tmp/tiramisu_exp > /data/local/tmp/tira_now.log 2>&1 < /dev/null &', timeout=15)
-        self.log('    Tiramisu launched; waiting for root...')
-        t0 = time.time()
-        last_note = 0.0
-        while time.time() - t0 < timeout:
-            time.sleep(3)
-            if self.detect_root():
-                self.log('[+] Tiramisu root ready after %.0fs (%s).'
-                         % (time.time() - t0, 'root adb shell' if self.root_mode == 'shell' else 'su'))
-                time.sleep(3)
-                self.push_device_tools()
-                return
-            now = time.time() - t0
-            if now - last_note >= 15:
-                last_note = now
-                self.log('    still waiting for root... (%.0fs)' % now)
-        rc, tail = self.shell_text('cat /data/local/tmp/tira_now.log 2>/dev/null | tail -30')
-        raise UnlockError('Tiramisu did not produce root within %ds. Log tail:\n%s' % (timeout, tail[-1500:]))
+        raise UnlockError(
+            'No existing root found. This 488 port is deliberately for an already-rooted '
+            '52433670048800520 headset and expects cleanroot (/data/local/tmp/su) or su. '
+            'No root exploit is bundled with this 488 port. Root the headset first '
+            '(cleanroot root_on_boot / cleanroot app), then retry.')
 
     # --------------------------------------------------------------- RPMB
     def el1_rpmb_dump(self):
@@ -337,7 +352,7 @@ class QuestDevice:
     def start_cc_passthrough(self, port=PORT, timeout=60):
         self._run_adb(['forward', 'tcp:%d' % port, 'tcp:%d' % port], timeout=15)
         script = ('chmod 755 /data/local/tmp/cc_passthrough\n'
-                  'pkill -x cc_passthrough\n'
+                  'for p in $(pidof cc_passthrough); do kill -9 $p 2>/dev/null; done\n'
                   'sleep 0.5\n'
                   'setsid /data/local/tmp/cc_passthrough %d > /data/local/tmp/cc_pt_stdout.log 2>&1 < /dev/null &\n' % port)
         self.run_root_script(script, timeout=20)
@@ -363,7 +378,10 @@ class QuestDevice:
 
     def stop_cc_passthrough(self):
         try:
-            self.root_capture('pkill -x cc_passthrough || true', timeout=15)
+            # The helper drops from root to system (uid 1000); Toybox pkill
+            # under cleanroot did not reap it here.  pidof + kill -9 from
+            # rootd works and avoids a stale listener on port 39527.
+            self.root_capture('for p in $(pidof cc_passthrough); do kill -9 $p 2>/dev/null; done; true', timeout=15)
         except Exception:
             pass
         try:
@@ -494,7 +512,7 @@ class QuestDevice:
             elif h == b['after_sha256']:
                 states.append('after')
             else:
-                raise UnlockError('system block %d has unexpected contents (%s...) - not the 5314 '
+                raise UnlockError('system block %d has unexpected contents (%s...) - not the 488 '
                                   'stock layout. Refusing to patch.' % (b['block'], h[:16]))
 
         if pre_hash == sp['final_sha256']:
@@ -510,7 +528,7 @@ class QuestDevice:
             return 'already'
         if pre_hash != sp['stock_sha256']:
             raise UnlockError(
-                'system_%s on the headset does not match the expected 5314 stock image '
+                'system_%s on the headset does not match the expected 488 stock image '
                 '(sha256 %s...; expected stock %s... or patched %s...). Refusing to patch.'
                 % (slot, pre_hash[:16], sp['stock_sha256'][:16], sp['final_sha256'][:16]))
         if any(s != 'before' for s in states):
@@ -596,12 +614,49 @@ class QuestDevice:
         os.replace(part, out)
         return out
 
-    def reboot_to_bootloader(self, timeout=90):
+    def _wait_android_boot_for_fallback(self, timeout=120):
+        """Wait for Android after an unsuccessful bootloader-mode attempt."""
+        t0 = time.time()
+        while time.time() - t0 < timeout:
+            rc, out, err = self._run_adb(['shell', 'getprop', 'sys.boot_completed'], timeout=8)
+            if out.strip() == '1':
+                return True
+            time.sleep(3)
+        return False
+
+    def reboot_to_fastbootd(self, timeout=60):
+        self.log('[*] Rebooting to userspace fastbootd via adb ...')
+        self._run_adb(['reboot', 'fastboot'], timeout=20)
+        if not self.wait_fastboot(timeout):
+            raise UnlockError('headset did not enter userspace fastbootd within %ds' % timeout)
+        self.fastboot_mode = 'fastbootd'
+        self.log('[+] Headset is in fastbootd (serial %s).' % self.serial)
+
+    def reboot_to_flash_mode(self, timeout=90):
+        """Prefer bootloader fastboot, but fall back to userspace fastbootd.
+
+        On the tested 488 unit, rb_bl bootloader (and adb reboot bootloader)
+        sets the correct boot reason but fastboot is not enumerated on the USB
+        host before the unit returns to Android.  fastbootd IS enumerated and
+        exposes raw boot_b/vbmeta_b with the upstream fastboot binary, so use
+        it as a fallback instead of failing the whole unlock flow.
+        """
         self.log('[*] Rebooting to bootloader via rb_bl (safe SYS_reboot path)...')
         self.run_root_script('/data/local/tmp/rb_bl bootloader', timeout=15)
-        if not self.wait_fastboot(timeout):
-            raise UnlockError('headset did not enter fastboot mode within %ds' % timeout)
-        self.log('[+] Headset is in fastboot mode (serial %s).' % self.serial)
+        boot_timeout = min(25, timeout)
+        if self.wait_fastboot(boot_timeout):
+            self.fastboot_mode = 'bootloader'
+            self.log('[+] Headset is in bootloader fastboot mode (serial %s).' % self.serial)
+            return
+        self.log('[!] bootloader fastboot did not enumerate within %ds.' % boot_timeout)
+        self.log('[*] Waiting for Android to return, then trying fastbootd fallback...')
+        if not self._wait_android_boot_for_fallback(120):
+            raise UnlockError('bootloader fastboot is unavailable and Android did not return for fastbootd fallback')
+        self.reboot_to_fastbootd(timeout)
+
+    # Kept as an alias for callers of the original upstream method.
+    def reboot_to_bootloader(self, timeout=90):
+        return self.reboot_to_flash_mode(timeout)
 
     def _fb_checked(self, res, label, require_okay=True):
         rc, out, err = res
@@ -636,14 +691,37 @@ class QuestDevice:
             man = json.load(f)
         vb = man['vbmeta'][slot]
         boot_img = self.prepare_boot_image(slot)
-        self._fb_checked(self.fb(['--disable-verity', '--disable-verification',
-                                  'flash', 'vbmeta_%s' % slot,
-                                  os.path.join(images_dir, vb['vbmeta']['file'])], timeout=60),
-                         'flash vbmeta_%s (disable-verity/verification)' % slot)
-        self._fb_checked(self.fb(['--disable-verity', '--disable-verification',
-                                  'flash', 'vbmeta_system_%s' % slot,
-                                  os.path.join(images_dir, vb['vbmeta_system']['file'])], timeout=60),
-                         'flash vbmeta_system_%s (disable-verity/verification)' % slot)
+        if self.fastboot_mode == 'fastbootd':
+            # The standard --disable-verity/--disable-verification fastboot
+            # options are bootloader-oriented.  For the userspace fastbootd
+            # fallback, make the AVB flags part of the images themselves
+            # (HASHING_DISABLED|VERIFICATION_DISABLED = 3) and flash them as
+            # ordinary raw images.  boot_fix_already_applied() accepts these
+            # flags on the next run.
+            vbd = os.path.join(self.work_dir, 'vbmeta_disabled')
+            os.makedirs(vbd, exist_ok=True)
+            def _disabled(src_file, dst_name):
+                data = bytearray(open(src_file, 'rb').read())
+                flags = int.from_bytes(data[120:124], 'big') | 3
+                data[120:124] = flags.to_bytes(4, 'big')
+                dst = os.path.join(vbd, dst_name)
+                open(dst, 'wb').write(data)
+                return dst
+            main_vb = _disabled(os.path.join(images_dir, vb['vbmeta']['file']), 'vbmeta_%s.img' % slot)
+            sys_vb = _disabled(os.path.join(images_dir, vb['vbmeta_system']['file']), 'vbmeta_system_%s.img' % slot)
+            self._fb_checked(self.fb(['flash', 'vbmeta_%s' % slot, main_vb], timeout=60),
+                             'fastbootd flash vbmeta_%s (flags=3)' % slot)
+            self._fb_checked(self.fb(['flash', 'vbmeta_system_%s' % slot, sys_vb], timeout=60),
+                             'fastbootd flash vbmeta_system_%s (flags=3)' % slot)
+        else:
+            self._fb_checked(self.fb(['--disable-verity', '--disable-verification',
+                                      'flash', 'vbmeta_%s' % slot,
+                                      os.path.join(images_dir, vb['vbmeta']['file'])], timeout=60),
+                             'flash vbmeta_%s (disable-verity/verification)' % slot)
+            self._fb_checked(self.fb(['--disable-verity', '--disable-verification',
+                                      'flash', 'vbmeta_system_%s' % slot,
+                                      os.path.join(images_dir, vb['vbmeta_system']['file'])], timeout=60),
+                             'flash vbmeta_system_%s (disable-verity/verification)' % slot)
         self._fb_checked(self.fb(['flash', 'boot_%s' % slot, boot_img], timeout=240),
                          'flash boot_%s' % slot)
         self.log('[*] Flashing complete; rebooting to Android...')
@@ -798,13 +876,13 @@ class QuestDevice:
         if not self.root_mode:
             return
         script = (
-            'pkill -x cc_passthrough 2>/dev/null\n'
-            'rm -f /data/local/tmp/tiramisu_exp /data/local/tmp/tira_now.log '
-            '/data/local/tmp/tiramisu_once.log /data/local/tmp/cc_pt_stdout.log '
+            'for p in $(pidof cc_passthrough); do kill -9 $p 2>/dev/null; done\n'
+            'rm -f /data/local/tmp/cc_pt_stdout.log '
             '/data/local/tmp/cc_passthrough /data/local/tmp/rb_bl /data/local/tmp/rpmb_dump '
             '/data/local/tmp/rpmb_dump.bin /data/local/tmp/q3_syspatch_blocks.bin '
-            '/data/local/tmp/su /data/local/tmp/q3_out*.txt /data/local/tmp/q3_rc*.txt\n'
-            'rm -rf /data/local/tmp/.tiramisu /data/local/tmp/.tiramisu*\n'
+            '/data/local/tmp/q3_out*.txt /data/local/tmp/q3_rc*.txt\n'
+            # Do not delete /data/local/tmp/su: on 488 it is the cleanroot su
+            # client and deleting it breaks root for the rest of the boot.
             'sync\n')
         try:
             self.run_root_script(script, timeout=30)

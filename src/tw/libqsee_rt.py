@@ -8,7 +8,7 @@ from unicorn import *
 from unicorn.arm64_const import *
 from _q3paths import TW
 
-TZ_PATH = os.path.join(TW, 'bootchain_5314', 'tz_b.img')
+TZ_PATH = os.path.join(TW, 'bootchain_488', 'tz_b.img')
 TZ = open(TZ_PATH, 'rb').read()
 
 TZ_SEGS = []

@@ -1,0 +1,23 @@
+[*] adb device: <SERIAL>
+    ro.product.model='Quest 3'
+    ro.product.device='eureka'
+    ro.build.version.incremental='52433670048800520'
+    ro.build.display.id='UP1A.231005.007.A1'
+    ro.boot.slot_suffix='_b'
+    ro.boot.flash.locked='1'
+    ro.boot.vbmeta.device_state='locked'
+    ro.boot.verifiedbootstate='green'
+    sys.boot_completed='1'
+[*] detecting root...
+[+] Root already available (su).
+[+] root mode='cleanroot' su_path='/data/local/tmp/su'
+[*] reading RPMB OVR0 through the EL1/sg helper (READ ONLY)...
+[+] RPMB dump size=2097152
+[+] OVR0 flags=0x1c (parse_ovr0=0x1c)
+    sector0 magic=b'OVR0' len=0xa28
+[*] starting cc_passthrough keymaster bridge (no ROP, no writes)...
+[+] Keymaster bridge ready: cm_base=0x2f801000 srv=0x687a9000
+[+] health=True
+[+] get_leak OK: cm_base=0x2f801000 srv=0x687a9000 S_after=0x624fed0
+    leak raw=7fa4e6d95efeedbaa11f1be5b5d11c98cea941b80e7fbfa4cecd6c2c8519a92f00000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000000c0ff240600000000e04fb678d0cb4cddc0ff240600000000141c832f00000000
+[*] preflight done (no RPMB/system/boot/vbmeta writes were performed)

@@ -1,0 +1,32 @@
+python.exe : Traceback (most recent call last):
+строка:3 знак:391
++ ...  -First 1); & $py314 <port>\preflight_488.p ...
++                 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (Traceback (most recent call last)::String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+  File "<port>\preflight_488.py", line 71, in main
+    tcp = dev.start_cc_passthrough(unlock_core.PORT)
+  File "<port>\src\unlock_core.py", line 402, in start_cc_pa
+ssthrough
+    raise UnlockError('cc_passthrough bridge did not come up (%s). Helper log: %r'
+                      % (last, logtxt[-400:]))
+unlock_core.UnlockError: cc_passthrough bridge did not come up (TCP EOF). Helper log: 'daemon ikm open ok sr_leak=0 cm_
+base=0x2f801000 srv=0x687a9000 M_x29=0x624ffc0 S_after=0x624fed0 canary=0xdd4ccbd078b64fe0 cross=1\nbegin fail sr=0 st=
+ffffffe1 bl=32760\nextra begin 0 failed'
+[*] adb device: <SERIAL>
+    ro.product.model='Quest 3'
+    ro.product.device='eureka'
+    ro.build.version.incremental='52433670048800520'
+    ro.build.display.id='UP1A.231005.007.A1'
+    ro.boot.slot_suffix='_b'
+    ro.boot.flash.locked='1'
+    ro.boot.vbmeta.device_state='locked'
+    ro.boot.verifiedbootstate='green'
+    sys.boot_completed='1'
+[*] detecting root...
+[+] Root already available (su).
+[+] root mode='cleanroot' su_path='/data/local/tmp/su'
+[*] starting cc_passthrough keymaster bridge (no ROP, no writes)...
+[!] keymaster leak/preflight failed:
+[*] preflight done (no RPMB/system/boot/vbmeta writes were performed)

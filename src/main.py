@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Quest3Unlocker - one-click bootloader unlock + Android boot fix for Meta Quest 3 (build 5314)."""
+"""Quest3Unlocker 488 port - bootloader unlock + Android boot fix for Meta Quest 3 (build 488)."""
 import argparse
 import datetime
 import os
@@ -21,7 +21,7 @@ BANNER = r"""
 | | | | | | |/ _ \/ __| __| |_ \| | | '_ \ / _` |/ _ \ '_ \| |/ / _ \ '__|
 | |_| | |_| |  __/\__ \ |_ ___) | |_| | | | (_| |  __/ | | |   <  __/ |
  \__\_\\__,_|\___||___/\__|____/|_(_)_| |_|\__,_|\___|_| |_|_|\_\___|_|
-        Quest 3 bootloader unlock + Android boot fix (build 5314)
+        Quest 3 bootloader unlock + Android boot fix (build 488 port)
 """
 
 
@@ -66,13 +66,13 @@ def confirm_or_exit(args, log):
         return False
     print()
     print('This tool will:')
-    print('  1. deploy Tiramisu temporary root (kernel exploit) on the connected Quest 3')
+    print('  1. reuse existing cleanroot/su access on the connected Quest 3 (no root exploit is bundled)')
     print('  2. unlock the bootloader + critical unlock (RPMB OVR0 0x1c -> 0x1f via keymaster64 ROP)')
     print('  3. patch 4 blocks of the active /system partition (root + FBE boot fix)')
     print('  4. flash patched boot + vbmeta with verity/verification disabled for the active slot')
     print('  5. reboot and verify the rooted, unlocked state')
     print()
-    print('Only for Meta Quest 3 on build 53145330037100520 or 53145330044500520.')
+    print('Only for Meta Quest 3 on build 52433670048800520 (488).')
     print('Keep the headset connected over USB and do not unplug it until the tool finishes.')
     print()
     try:
@@ -110,7 +110,7 @@ def run_unlock(dev, log, args):
     slot = slot_suffix[1:]
     log('[*] Target: Quest 3 slot %s, build %s' % (slot, build))
 
-    # --- Step 1: root (persistent if already rooted, otherwise Tiramisu temp root) ---
+    # --- Step 1: root (this 488 port requires an already-rooted headset) ---
     dev.ensure_root()
 
     # --- Step 2: read RPMB OVR0 unlock flags, run keymaster64 ROP if needed ---
@@ -164,7 +164,7 @@ def run_unlock(dev, log, args):
         dev.cleanup()
         return slot
 
-    dev.reboot_to_bootloader()
+    dev.reboot_to_flash_mode()
     dev.flash_boot_fix(slot, misc_zero)
     log('[*] Waiting for Android to boot (first boot can take 1-3 minutes)...')
     dev.wait_for_android_boot(timeout=300)
@@ -181,7 +181,7 @@ def run_unlock(dev, log, args):
 def main(argv=None):
     ap = argparse.ArgumentParser(
         prog='Quest3Unlocker',
-        description='Unlock Meta Quest 3 (build 5314) bootloader and apply the Android boot fix.')
+        description='Unlock Meta Quest 3 (build 488 port) bootloader and apply the Android boot fix.')
     ap.add_argument('--check', action='store_true', help='run offline self-test (no headset needed)')
     ap.add_argument('--yes', action='store_true', help='skip the confirmation prompt')
     ap.add_argument('--no-pause', action='store_true', help='do not wait for Enter before exiting')

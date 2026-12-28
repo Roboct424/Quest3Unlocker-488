@@ -26,18 +26,15 @@ def run_check(log=print):
     ok += 1
     log('[ok] adb/fastboot binaries present')
 
-    for name in ('libtiramisu.so', 'tiramisu-root', 'ksud', 'kernelsu-quest.ko', 'SukiSU_Nova.apk'):
-        p = os.path.join(res, 'assets', 'tiramisu', name)
-        _require(os.path.exists(p) and os.path.getsize(p) > 0, 'missing tiramisu asset ' + name)
     for name in ('rb_bl', 'rpmb_dump', 'cc_passthrough'):
         p = os.path.join(res, 'assets', 'device', name)
         _require(os.path.exists(p) and os.path.getsize(p) > 0, 'missing device tool ' + name)
     ok += 1
-    log('[ok] Tiramisu + device helper binaries present')
+    log('[ok] device helper binaries present')
 
     # 2. tw runtime data
     tw = os.path.join(res, 'tw')
-    for rel in ('bootchain_5314/keymaster_b.img', 'bootchain_5314/tz_b.img',
+    for rel in ('bootchain_488/keymaster_b.img', 'bootchain_488/tz_b.img',
                 'km_words.json', 'libqsee_words.json', 'tz_libs_syms.json'):
         p = os.path.join(tw, rel)
         _require(os.path.exists(p) and os.path.getsize(p) > 0, 'missing tw data ' + rel)
@@ -49,7 +46,7 @@ def run_check(log=print):
     with open(sp_path) as f:
         sp = json.load(f)
     _require(sp['format'] == 'q3-syspatch-v1' and sp['block_size'] == 4096, 'bad syspatch format')
-    _require(sp['image_size'] == 961753088, 'bad image size')
+    _require(sp['image_size'] == 960589824, 'bad image size')
     seen_common = {}
     for slot in ('a', 'b'):
         s = sp['slots'][slot]
@@ -64,13 +61,12 @@ def run_check(log=print):
             _require(hashlib.sha256(after).hexdigest() == b['after_sha256'], 'after hash mismatch')
             _require(b['offset'] == b['block'] * 4096, 'offset mismatch')
             _require(before != after, 'no-op block %d' % b['block'])
-            if b['block'] != 84951:
-                if slot == 'a':
-                    seen_common[b['block']] = (b['before_sha256'], b['after_sha256'])
-                else:
-                    _require(seen_common.get(b['block']) == (b['before_sha256'], b['after_sha256']),
-                             'common block %d differs across slots' % b['block'])
-    _require(sorted(seen_common) == [76600, 76741, 76923], 'unexpected common blocks')
+            if slot == 'a':
+                seen_common[b['block']] = (b['before_sha256'], b['after_sha256'])
+            else:
+                _require(seen_common.get(b['block']) == (b['before_sha256'], b['after_sha256']),
+                         'common block %d differs across slots' % b['block'])
+    _require(sorted(seen_common) == [76631, 76772, 76954, 85006], 'unexpected 488 patch blocks')
     ok += 1
     log('[ok] syspatch.json: 4 blocks per slot, hashes/offsets consistent, common blocks identical')
 
