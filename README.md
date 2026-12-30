@@ -1,14 +1,29 @@
-# Quest3Unlocker-488
+# Quest3Unlocker-488 - PREFLIGHT ONLY
 
-Unofficial source port of [GoshaByte/Quest3Unlocker v1.0.0](https://github.com/GoshaByte/Quest3Unlocker) to **Meta Quest 3 (`eureka`), Horizon OS build `52433670048800520` (488)**.
-
-> **Status: preflight-validated; final unlock not yet executed end-to-end.**
-> The tests reached real keymaster write ROP and real block-write syscalls with
-> byte-identical data. The irreversible writes (`0x1c -> 0x1d -> 0x1f`), the
-> actual `/system` patch and the `boot`/`vbmeta` flash are implemented but have
-> not been executed on 488 yet. A failure can hard-brick the headset.
+> ## PREFLIGHT-VALIDATED - FINAL UNLOCK NOT EXECUTED - CAN HARD-BRICK
 >
-> This is a community fork/port, not affiliated with Meta or GoshaByte.
+> **This is not a one-click unlocker.** The irreversible unlock has not been
+> executed end-to-end on 488. Do not run `client.py unlock` unless you accept
+> that a failure can leave the headset permanently unbootable.
+>
+> `client.py unlock` requires the interactive phrase
+> `I UNDERSTAND UNLOCK IS IRREVERSIBLE`; it refuses non-interactive input and
+> rejects `--yes`. After that `src/main.py` still asks its own `YES`.
+>
+> **Base: upstream v1.0.0.** Upstream later released v1.0.2 / v2.0.1, which
+> add a first-time-unlock wipe of `metadata`/`userdata`/`vision`. This fork
+> has **not** been rebased on those releases and does not include that wipe.
+> Read `UPSTREAM-NOTICE.md` and `docs/RECOVERY.md`.
+>
+> Unofficial community fork/port of
+> [GoshaByte/Quest3Unlocker](https://github.com/GoshaByte/Quest3Unlocker) to
+> **Meta Quest 3 (`eureka`), Horizon OS build `52433670048800520` (488)**.
+> Not affiliated with Meta or GoshaByte.
+
+The tests reached real keymaster write ROP and real block-write syscalls with
+byte-identical data. The irreversible writes (`0x1c -> 0x1d -> 0x1f`), the
+actual `/system` patch and the `boot`/`vbmeta` flash are implemented but have
+not been executed on 488 yet.
 
 ## What it does
 
@@ -44,7 +59,7 @@ py -3.14 client.py status     # read-only device / RPMB / keymaster preflight
 | `noop-rpmb` | Real authenticated RPMB write of byte-identical OVR0 sector (flags stay `0x1c`; counter may advance); automatically reboots. |
 | `noop-system` | Writes the four original system blocks back via blockdev/dd, verifies full hash unchanged and restores read-only. |
 | `fastboot` | Reboot-mode round-trip: bootloader and fastbootd; no flashing. |
-| `unlock` | **IRREVERSIBLE.** Runs the final RPMB writes, syspatch, boot/vbmeta flash and reboot. |
+| `unlock` | **IRREVERSIBLE.** Requires the typed phrase `I UNDERSTAND UNLOCK IS IRREVERSIBLE`, then `YES` in `src/main.py`; runs final RPMB writes, syspatch, boot/vbmeta flash and reboot. |
 
 ### Safety notes
 
@@ -57,6 +72,8 @@ py -3.14 client.py status     # read-only device / RPMB / keymaster preflight
   the full system SHA-256 is unchanged.
 - `unlock` is the point of no return. Read `STATUS.md` and the warnings in
   upstream `README.md` first. Never unplug USB during the final stage.
+- `client.py unlock` refuses non-interactive input and `--yes`; the confirmation
+  phrase must be typed in a real terminal. `src/main.py` asks `YES` afterwards.
 - Never relock the bootloader after using this port, and do not factory-reset
   from recovery on a patched headset. Both are upstream warnings and can lead
   to an unbootable device.
