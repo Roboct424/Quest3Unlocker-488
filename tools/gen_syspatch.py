@@ -1,16 +1,17 @@
 #!/usr/bin/env python3
-"""Generate src/assets/syspatch.json (per-slot 4-block system patch delta).
+"""Generate src/assets/syspatch.json (per-build 4-block system patch delta).
 
 The Quest 3 5314 system image only differs from stock in 4 blocks after the
 boot fix:
   * 3 common blocks containing the patched /system/bin/init (FBE "fscrypt"
     session-keyring stub + security_setenforce(0) patch)
-  * 1 slot-specific block containing the 4 changed /system/build.prop bytes
+  * 1 build-specific block containing the 4 changed /system/build.prop bytes
     (ro.secure=0, ro.adb.secure=0, ro.debuggable=1, ro.force.debuggable=1)
 
-The layout of the build.prop block differs between the stock _a and _b system
-images (4-byte offset shift), so each slot has its own before/after pair for
-block 84951. The other three blocks are byte-identical across both slots.
+The layout of the build.prop block differs between builds 53145330044500520
+and 53145330037100520 (4-byte offset shift from build host length), so each
+build has its own before/after pair for block 84951. The other three blocks
+are byte-identical across both builds.
 
 Usage:
   python tools/gen_syspatch.py [--a-stock ... --a-final ... --b-stock ... --b-final ...]
@@ -33,6 +34,8 @@ OUT = os.path.join(PROJ, 'src', 'assets', 'syspatch.json')
 BLOCK_SIZE = 4096
 IMAGE_SIZE = 961753088
 EXPECTED_DIFF_BLOCKS = 4
+BUILD_A = '53145330044500520'
+BUILD_B = '53145330037100520'
 
 DUMP_DIR = os.environ.get('Q3_DUMPS', os.path.join(PROJ, 'dumps'))
 DEFAULTS = {
@@ -161,16 +164,16 @@ def main():
             stock_sha_b, final_sha_b = stock_sha, final_sha
 
     out = {
-        'format': 'q3-syspatch-v1',
+        'format': 'q3-syspatch-v2',
         'block_size': BLOCK_SIZE,
         'image_size': IMAGE_SIZE,
-        'slots': {
-            'a': {
+        'builds': {
+            BUILD_A: {
                 'stock_sha256': stock_sha_a,
                 'final_sha256': final_sha_a,
                 'blocks': [public(a_by_blk[b]) for b in sorted(a_by_blk)],
             },
-            'b': {
+            BUILD_B: {
                 'stock_sha256': stock_sha_b,
                 'final_sha256': final_sha_b,
                 'blocks': [public(b_by_blk[b]) for b in sorted(b_by_blk)],
@@ -178,18 +181,20 @@ def main():
         },
     }
     if ref:
-        assert out['slots']['a']['stock_sha256'] == ref['stock_sha256_a']
-        assert out['slots']['a']['final_sha256'] == ref['final_sha256_a']
-        assert out['slots']['b']['stock_sha256'] == ref['stock_sha256_b']
-        assert out['slots']['b']['final_sha256'] == ref['final_sha256_b']
-        for slot in ('a', 'b'):
-            for d in out['slots'][slot]['blocks']:
+        assert out['builds'][BUILD_A]['stock_sha256'] == ref['stock_sha256_a']
+        assert out['builds'][BUILD_A]['final_sha256'] == ref['final_sha256_a']
+        assert out['builds'][BUILD_B]['stock_sha256'] == ref['stock_sha256_b']
+        assert out['builds'][BUILD_B]['final_sha256'] == ref['final_sha256_b']
+        for build, slot in ((BUILD_A, 'a'), (BUILD_B, 'b')):
+            for d in out['builds'][build]['blocks']:
                 r = next(x for x in ([ref['slot_build_prop'][slot]] if d['block'] == 84951 else ref['common']) if x['block'] == d['block'])
                 for k in ('offset', 'before_sha256', 'after_sha256', 'before_b64', 'after_b64'):
-                    assert d[k] == r[k], (slot, d['block'], k)
+                    assert d[k] == r[k], (build, d['block'], k)
         print('cross-check against syspatch_both.json: OK')
 
-    os.makedirs(os.path.dirname(args.out), exist_ok=True)
+    out_dir = os.path.dirname(args.out)
+    if out_dir:
+        os.makedirs(out_dir, exist_ok=True)
     with open(args.out, 'w') as f:
         json.dump(out, f, indent=1)
     print('wrote', args.out, os.path.getsize(args.out), 'bytes')

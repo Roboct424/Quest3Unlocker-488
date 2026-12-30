@@ -1,39 +1,21 @@
 {
  "boot": {
-  "a": {
-   "zlib": "boot_a_p2.img.zlib",
+  "52433670048800520": {
+   "zlib": "boot_52433670048800520_p2.img.zlib",
    "size": 100663296,
-   "sha256": "62f777f4bb9aa865f215ed08fd262fb49bc9bd9937d39739a1f1dd9df669970d",
-   "zlib_size": 35104402
-  },
-  "b": {
-   "zlib": "boot_b_p2.img.zlib",
-   "size": 100663296,
-   "sha256": "62f777f4bb9aa865f215ed08fd262fb49bc9bd9937d39739a1f1dd9df669970d",
-   "zlib_size": 35104402
+   "sha256": "40561c5101fd1bf5ca6134ff389f0d7ae7f2cb3bfbe0980b9428a9435e501691",
+   "zlib_size": 35104414
   }
  },
  "vbmeta": {
-  "a": {
+  "52433670048800520": {
    "vbmeta": {
-    "file": "vbmeta_a_stock.img",
+    "file": "vbmeta_52433670048800520_stock.img",
     "sha256": "12605721cef5f42c8544a48b9d887ead1f269644a4fd161096ac3c0a4fd1f643",
     "flags": 0
    },
    "vbmeta_system": {
-    "file": "vbmeta_system_a_stock.img",
-    "sha256": "72d19229e83706ae44aeeaa3ef88389ab826b678df377ca4f51d071bbca20e89",
-    "flags": 0
-   }
-  },
-  "b": {
-   "vbmeta": {
-    "file": "vbmeta_b_stock.img",
-    "sha256": "12605721cef5f42c8544a48b9d887ead1f269644a4fd161096ac3c0a4fd1f643",
-    "flags": 0
-   },
-   "vbmeta_system": {
-    "file": "vbmeta_system_b_stock.img",
+    "file": "vbmeta_system_52433670048800520_stock.img",
     "sha256": "72d19229e83706ae44aeeaa3ef88389ab826b678df377ca4f51d071bbca20e89",
     "flags": 0
    }

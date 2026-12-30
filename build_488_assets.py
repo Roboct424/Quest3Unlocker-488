@@ -1,6 +1,8 @@
 #!/usr/bin/env python3
 """Build Quest3Unlocker 488 assets from stock build 52433670048800520 images.
 
+Targets the upstream v1.0.2 (q3-syspatch-v2 / build-keyed) engine.
+
 The 488 keymaster_b/tz_b loadable segments are byte-identical to the 5314
 images used by the original tool.  Therefore the keymaster ROP chains are
 unchanged.  We rebuild only the build-specific data:
@@ -22,6 +24,9 @@ import struct
 import zlib
 
 import lz4.block
+
+
+BUILD_ID = "52433670048800520"
 
 
 # 284-byte FBE keyring stub copied from the original 5314 syspatch (unchanged
@@ -161,8 +166,8 @@ def main():
             "after_b64": base64.b64encode(after).decode(),
         } for blk, before, after in blocks],
     }
-    sp = {"format": "q3-syspatch-v1", "block_size": 4096,
-          "image_size": len(system), "slots": {"a": slot, "b": slot}}
+    sp = {"format": "q3-syspatch-v2", "block_size": 4096,
+          "image_size": len(system), "builds": {BUILD_ID: slot}}
     with open(os.path.join(out, "syspatch.json"), "w") as f:
         json.dump(sp, f, indent=1)
     print("syspatch: image=%d stock=%s final=%s blocks=%s" %
@@ -184,8 +189,17 @@ def main():
                  (b"ro.force.debuggable=0", b"ro.force.debuggable=1")):
         assert prop_p.count(a) == 1
         prop_p[prop_p.find(a) + len(a) - 1] = b[-1]
+    # v1.0.2 also patches the recovery init in this same boot ramdisk so that
+    # adbd keeps working from recovery (SELinux permissive).  For 5314 the
+    # change is one instruction at init+0x152138; the equivalent 488 recovery
+    # init instruction is at init+0x1520f8 (security_setenforce(1) -> (0)).
+    co = cpio_offsets(raw)
+    cinit_off, cinit_size = co["system/bin/init"]
+    REC_INIT_PATCH = 0x1520f8
+    assert raw[cinit_off + REC_INIT_PATCH:cinit_off + REC_INIT_PATCH + 4] == bytes.fromhex("20008052")
     raw_p = bytearray(raw)
     raw_p[off:off + size] = prop_p
+    raw_p[cinit_off + REC_INIT_PATCH:cinit_off + REC_INIT_PATCH + 4] = bytes.fromhex("00008052")
     comp = legacy_comp(bytes(raw_p), 12)
     assert legacy_dec(comp) == bytes(raw_p)
     boot_p = bytearray(len(boot))
@@ -206,25 +220,22 @@ def main():
         d = open(os.path.join(sd, key + ".img"), "rb").read()
         assert d[:4] == b"AVB0" and int.from_bytes(d[120:124], "big") == 0 and len(d) <= 65536
         full = d + b"\0" * (65536 - len(d))
-        name = "%s_%s_stock.img" % (key, "a")
+        name = "%s_%s_stock.img" % (key, BUILD_ID)
         open(os.path.join(out, "images", name), "wb").write(full)
-        open(os.path.join(out, "images", "%s_b_stock.img" % key), "wb").write(full)
         vbs[key] = {"sha256": sha(full), "flags": 0}
         print(key, len(d), sha(full)[:16])
 
     # ---- images manifest --------------------------------------------------
-    zpath = os.path.join(out, "images", "boot_a_p2.img.zlib")
+    zpath = os.path.join(out, "images", "boot_%s_p2.img.zlib" % BUILD_ID)
     zdata = zlib.compress(boot_p, 9)
     assert zlib.decompress(zdata) == boot_p
     open(zpath, "wb").write(zdata)
-    open(os.path.join(out, "images", "boot_b_p2.img.zlib"), "wb").write(zdata)
     man = {"boot": {}, "vbmeta": {}}
-    for s in ("a", "b"):
-        man["boot"][s] = {"zlib": "boot_%s_p2.img.zlib" % s, "size": len(boot_p),
-                          "sha256": boot_sha, "zlib_size": len(zdata)}
-        man["vbmeta"][s] = {k: {"file": "%s_%s_stock.img" % (k, s),
-                                "sha256": v["sha256"], "flags": v["flags"]}
-                            for k, v in vbs.items()}
+    man["boot"][BUILD_ID] = {"zlib": "boot_%s_p2.img.zlib" % BUILD_ID, "size": len(boot_p),
+                             "sha256": boot_sha, "zlib_size": len(zdata)}
+    man["vbmeta"][BUILD_ID] = {k: {"file": "%s_%s_stock.img" % (k, BUILD_ID),
+                                  "sha256": v["sha256"], "flags": v["flags"]}
+                              for k, v in vbs.items()}
     with open(os.path.join(out, "images", "manifest.json"), "w") as f:
         json.dump(man, f, indent=1)
     print("wrote manifest, boot zlib", len(zdata))

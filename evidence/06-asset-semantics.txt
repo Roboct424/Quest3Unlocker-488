@@ -1,8 +1,0 @@
-image_size 960589824 blocks [76631, 76772, 76954, 85006]
-init+0x13eb60 insn=14050c6c target=0x281d10
-setenforce site 00008052
-stub matches True len 284
-buildprop diffs [(2184, '1', '0'), (2223, '1', '0'), (2264, '0', '1'), (2306, '0', '1')]
-boot sha 62f777f4bb9aa865f215ed08fd262fb49bc9bd9937d39739a1f1dd9df669970d expected 62f777f4bb9aa865f215ed08fd262fb49bc9bd9937d39739a1f1dd9df669970d
-boot cmdline b'enforcing=0'
-ASSET SEMANTICS CHECK PASSED
